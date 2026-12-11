@@ -112,8 +112,9 @@ export async function sendEmail(stats: SeasonStats, narrative: string): Promise<
 
 /**
  * Warn that no scrobbles have arrived for days. Almost always means the
- * Spotify → Last.fm connection has dropped and needs re-authorizing; the
- * listening data for the gap is unrecoverable, so this wants to be noticed.
+ * Spotify → ListenBrainz connection has dropped and needs re-authorizing;
+ * ListenBrainz can only re-import Spotify's last 50 plays, so most of the gap
+ * is unrecoverable and this wants to be noticed.
  */
 export async function sendStaleAlert(daysSinceLastScrobble: number, lastScrobbleDate: string): Promise<void> {
   if (!process.env.RESEND_API_KEY || !process.env.RESEND_TO_EMAIL) {
@@ -129,17 +130,19 @@ export async function sendStaleAlert(daysSinceLastScrobble: number, lastScrobble
   <h2 style="margin-top:0">⚠️ No scrobbles for ${daysSinceLastScrobble} days</h2>
   <p style="line-height:1.6">
     The daily log has found nothing new since <strong>${esc(lastScrobbleDate)}</strong>.
-    The most likely cause is that the Spotify connection on Last.fm has dropped.
+    The most likely cause is that the Spotify connection on ListenBrainz has dropped.
   </p>
   <p style="line-height:1.6">
     Reconnect it at
-    <a href="https://www.last.fm/settings/applications">last.fm/settings/applications</a>,
+    <a href="https://listenbrainz.org/settings/music-services/details/">listenbrainz.org/settings/music-services</a>,
     then confirm a fresh play shows up on
-    <a href="https://www.last.fm/user/shura4K">your Last.fm profile</a>.
+    <a href="https://listenbrainz.org/user/GrantCulbertson/">your ListenBrainz profile</a>.
   </p>
   <p style="line-height:1.6;color:#666;font-size:0.9em">
-    Anything played while the connection was down is not recoverable — Last.fm never
-    received it, so it can't be backfilled. This alert repeats weekly until scrobbles resume.
+    On reconnecting, ListenBrainz picks up only Spotify's last 50 plays, so most of the gap
+    can't be backfilled from it. Spotify's extended streaming history export
+    (spotify.com/account/privacy) is the only other source. This alert repeats weekly until
+    scrobbles resume.
   </p>
 </body>
 </html>`;

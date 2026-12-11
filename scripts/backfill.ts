@@ -1,13 +1,15 @@
 import { getDb, closeDb } from './db.js';
-import { fetchScrobbles } from './lastfm.js';
+import { fetchScrobbles } from './listenbrainz.js';
 import { computeSeason, computeSeasonYear } from './season.js';
 
 const BATCH_DAYS = 30;
 const RATE_LIMIT_MS = 250;
 
-// Full-history default (Last.fm supports it). Pass --from=YYYY-MM-DD to
-// refill a short window, e.g. after the daily workflow was disabled.
-const DEFAULT_START = '2014-01-01';
+// Default: everything ListenBrainz has (its Spotify import began 2026-12-10;
+// earlier rows came from Last.fm and are already in the database). Pass
+// --from=YYYY-MM-DD to refill a short window, e.g. after the daily workflow
+// was disabled.
+const DEFAULT_START = '2026-12-10';
 
 function parseStartDate(): Date {
   const fromArg = process.argv.find((a) => a.startsWith('--from='))?.split('=')[1];

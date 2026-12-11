@@ -1,10 +1,10 @@
 # Spotify Seasonal Playlists
 
-Automatically creates a Spotify playlist each season from your Last.fm scrobble history, then emails you a recap with stats and a Claude-generated narrative.
+Automatically creates a Spotify playlist each season from your listening history, then emails you a recap with stats and a Claude-generated narrative.
 
 ## How It Works
 
-1. **Daily logging** — a GitHub Action runs every morning and pulls the previous day's scrobbles from Last.fm into a Neon Postgres database
+1. **Daily logging** — a GitHub Action runs every morning and pulls the previous day's plays from [ListenBrainz](https://listenbrainz.org/user/GrantCulbertson/) (which imports them from Spotify) into a Neon Postgres database
 2. **Seasonal playlist** — on March 1, June 1, September 1, and December 1, another Action queries for tracks with ≥10 plays that season, creates a Spotify playlist, generates a narrative with Claude Haiku, and emails you a recap via Resend
 
 ## Management Dashboards
@@ -14,7 +14,7 @@ Automatically creates a Spotify playlist each season from your Last.fm scrobble 
 | **GitHub** | [github.com/GrantCulbertson/spotify-seasonal](https://github.com/GrantCulbertson/spotify-seasonal) | Source code, GitHub Secrets, Actions workflows |
 | **Neon** (database) | [console.neon.tech](https://console.neon.tech) | Postgres database, connection string, usage |
 | **Spotify Developer** | [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) | App credentials (Client ID, Client Secret, Redirect URIs) |
-| **Last.fm API** | [last.fm/api/accounts](https://www.last.fm/api/accounts) | API key |
+| **ListenBrainz** | [listenbrainz.org/settings/music-services](https://listenbrainz.org/settings/music-services/details/) | Spotify connection that feeds the daily log (no API key needed to read) |
 | **Anthropic** | [console.anthropic.com](https://console.anthropic.com) | API key, usage, billing |
 | **Resend** | [resend.com](https://resend.com) | API key, email logs, domain verification |
 
@@ -25,7 +25,6 @@ All secrets are stored at [github.com/GrantCulbertson/spotify-seasonal/settings/
 | Secret | Where to get it |
 |---|---|
 | `DATABASE_URL` | Neon dashboard → Connect |
-| `LASTFM_API_KEY` | last.fm/api/accounts |
 | `SPOTIFY_CLIENT_ID` | Spotify Developer dashboard |
 | `SPOTIFY_CLIENT_SECRET` | Spotify Developer dashboard |
 | `SPOTIFY_REFRESH_TOKEN` | Run `npm run get-spotify-token` locally (one-time setup) |
@@ -37,7 +36,7 @@ All secrets are stored at [github.com/GrantCulbertson/spotify-seasonal/settings/
 
 | Workflow | Schedule | What it does |
 |---|---|---|
-| `daily-log.yml` | 9am UTC every day | Pulls yesterday's Last.fm scrobbles into Neon, alerts if the feed has gone stale |
+| `daily-log.yml` | 9am UTC every day | Pulls yesterday's ListenBrainz plays into Neon, alerts if the feed has gone stale |
 | `seasonal-playlist.yml` | 9am UTC on Mar 1, Jun 1, Sep 1, Dec 1 | Creates Spotify playlist, generates narrative, sends email |
 | `keepalive.yml` | 8am UTC every day | Commits a timestamp once the repo has gone 50 days without a commit (see below) |
 | `backfill.yml` | Manual only | Refills scrobbles from a start date through yesterday |
@@ -60,7 +59,7 @@ gh workflow run backfill.yml -f from=YYYY-MM-DD
 
 ## Staleness Alerts
 
-A broken Spotify → Last.fm connection is indistinguishable from a quiet day: both
+A broken Spotify → ListenBrainz connection is indistinguishable from a quiet day: both
 report zero scrobbles and both pass. So when the daily log finds nothing, it checks
 how long the silence has run.
 
@@ -71,9 +70,22 @@ resume, rather than emailing daily or going quiet after one message.
 Requires `RESEND_API_KEY` and `RESEND_TO_EMAIL`; without them the outage is logged
 loudly and the run still fails, but no email goes out.
 
-**Data lost during an outage cannot be recovered** — Last.fm never received those
-plays, so there is nothing to backfill. Fix the connection at
-[last.fm/settings/applications](https://www.last.fm/settings/applications).
+**Most data lost during an outage cannot be backfilled from ListenBrainz** — on
+reconnecting it only picks up Spotify's last 50 plays. Fix the connection at
+[listenbrainz.org/settings/music-services](https://listenbrainz.org/settings/music-services/details/).
+Spotify's extended streaming history export (spotify.com/account/privacy) is the
+only other source for the gap.
+
+## Data Source History
+
+| Period | Source | Notes |
+|---|---|---|
+| up to 2026-11-30 | Last.fm (`user.getRecentTracks`) | Last.fm-corrected track/artist names |
+| 2026-12-01 → 2026-12-10 | not yet logged | Last.fm's read API became Pro-only on 2026-12-01; ListenBrainz connected 2026-12-10 |
+| from 2026-12-10 | ListenBrainz (Spotify import) | Spotify's names. `artist_name` stores the **first** credited artist, matching how Last.fm logged them |
+
+The Last.fm fetcher (`scripts/lastfm.ts`) was removed in the switch; it's in git
+history if a Last.fm Pro key is ever used again.
 
 ## Manual Testing
 
@@ -95,11 +107,11 @@ npm test
 # Type check
 npm run typecheck:scripts
 
-# Backfill historical scrobbles (safe to re-run)
-DATABASE_URL=<url> LASTFM_API_KEY=<key> npm run backfill
+# Backfill all ListenBrainz history (safe to re-run)
+DATABASE_URL=<url> npm run backfill
 
 # Backfill only from a given date through yesterday
-DATABASE_URL=<url> LASTFM_API_KEY=<key> npm run backfill -- --from=2026-10-05
+DATABASE_URL=<url> npm run backfill -- --from=2026-12-10
 
 # Get a new Spotify refresh token (one-time setup)
 SPOTIFY_CLIENT_ID=<id> SPOTIFY_CLIENT_SECRET=<secret> npm run get-spotify-token

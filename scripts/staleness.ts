@@ -15,8 +15,8 @@ export function daysSince(lastPlayedAt: Date, now: Date): number {
 
 /**
  * Alert on the day the gap first reaches the threshold, then weekly. A quiet
- * day or two is normal; a week of silence means the Last.fm → Spotify link has
- * almost certainly broken, and a single email that never repeats is easy to
+ * day or two is normal; a week of silence means the Spotify → ListenBrainz link
+ * has almost certainly broken, and a single email that never repeats is easy to
  * miss.
  */
 export function shouldAlert(daysSinceLastScrobble: number): boolean {

@@ -1,5 +1,5 @@
 import { getDb, closeDb } from './db.js';
-import { fetchScrobbles } from './lastfm.js';
+import { fetchScrobbles } from './listenbrainz.js';
 import { computeSeason, computeSeasonYear } from './season.js';
 import { daysSince, shouldAlert, STALE_AFTER_DAYS } from './staleness.js';
 import { sendStaleAlert } from './email.js';
@@ -27,7 +27,7 @@ async function checkStaleness(now: Date): Promise<boolean> {
 
   if (days < STALE_AFTER_DAYS) return false;
 
-  console.error(`No scrobbles for ${days} days — the Last.fm feed looks broken.`);
+  console.error(`No scrobbles for ${days} days — the ListenBrainz feed looks broken.`);
   if (shouldAlert(days)) {
     await sendStaleAlert(days, lastDate);
   } else {

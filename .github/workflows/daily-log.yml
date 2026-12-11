@@ -21,7 +21,6 @@ jobs:
       - name: Fetch yesterday's scrobbles and insert into Neon
         run: npx tsx scripts/daily-log.ts
         env:
-          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           RESEND_TO_EMAIL: ${{ secrets.RESEND_TO_EMAIL }}
