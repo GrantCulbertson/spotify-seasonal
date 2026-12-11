@@ -41,7 +41,7 @@ async function main(): Promise<void> {
 
   try {
   // 2. Resolve Spotify URIs
-  console.log('Resolving Spotify URIs (concurrency: 10)...');
+  console.log('Resolving Spotify URIs (concurrency: 4)...');
   const uris = await resolveUris(
     tracks.map((t) => ({
       trackName: t.track_name,
@@ -87,10 +87,13 @@ async function main(): Promise<void> {
        GROUP BY dow ORDER BY cnt DESC LIMIT 1`,
       [seasonYear],
     ),
+    // The season immediately *before* this one. Picking "the most recent other
+    // season" breaks on a late or manual re-run, when the next season has
+    // already started logging and would be compared instead.
     db.query<{ season_year: string; total: string }>(
       `SELECT season_year, COUNT(*) AS total
        FROM scrobbles
-       WHERE season_year != $1
+       WHERE played_at < (SELECT MIN(played_at) FROM scrobbles WHERE season_year = $1)
        GROUP BY season_year
        ORDER BY MAX(played_at) DESC
        LIMIT 1`,

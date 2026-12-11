@@ -29,16 +29,40 @@ async function getToken(): Promise<string> {
   return tokenPromise;
 }
 
+const MAX_RATE_LIMIT_RETRIES = 5;
+/** Longer waits than this mean a penalty box, not a burst limit: fail loudly. */
+const MAX_RETRY_AFTER_SECONDS = 120;
+
+/**
+ * Spotify answers bursts with 429 + Retry-After (seconds). Wait as asked and
+ * retry, so a rate limit slows the run down instead of failing it — the Dec
+ * 2026 Fall'26 run died on exactly this.
+ */
 async function spotifyFetch(path: string, options: RequestInit = {}): Promise<Response> {
   const token = await getToken();
-  return fetch(`https://api.spotify.com/v1${path}`, {
-    ...options,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-      ...(options.headers ?? {}),
-    },
-  });
+
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`https://api.spotify.com/v1${path}`, {
+      ...options,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        ...(options.headers ?? {}),
+      },
+    });
+    if (res.status !== 429 || attempt >= MAX_RATE_LIMIT_RETRIES) return res;
+
+    const header = res.headers.get('Retry-After');
+    const retryAfter = header !== null && Number.isFinite(Number(header)) ? Number(header) : 1;
+    if (retryAfter > MAX_RETRY_AFTER_SECONDS) {
+      throw new Error(
+        `Spotify rate limit: asked to wait ${retryAfter}s (${path}). ` +
+        'Too long to wait inside a run — re-run the workflow later.',
+      );
+    }
+    console.warn(`  Spotify rate limit on ${path.split('?')[0]} — waiting ${retryAfter}s (retry ${attempt + 1}/${MAX_RATE_LIMIT_RETRIES})`);
+    await new Promise((r) => setTimeout(r, retryAfter * 1000 + 250));
+  }
 }
 
 export async function getSpotifyUserId(): Promise<string> {
@@ -62,7 +86,12 @@ interface SearchItem {
 
 async function search(q: string): Promise<SpotifyCandidate[]> {
   const res = await spotifyFetch(`/search?q=${encodeURIComponent(q)}&type=track&limit=20`);
-  if (!res.ok) return [];
+  // A failed request is not "no results": returning [] here used to log
+  // rate-limited tracks as "no confident match" and silently drop them.
+  if (!res.ok) {
+    const body = (await res.text()).slice(0, 300);
+    throw new Error(`Spotify search failed (${res.status}): ${body}`);
+  }
   const data = await res.json() as { tracks?: { items?: SearchItem[] } };
   return (data.tracks?.items ?? []).map((i) => ({
     uri: i.uri,
@@ -137,10 +166,11 @@ export async function addTracksToPlaylist(playlistId: string, uris: string[]): P
 
 export async function resolveUris(
   tracks: Array<{ trackName: string; artistName: string; albumName?: string | null }>,
-  concurrency = 10,
+  concurrency = 4,
 ): Promise<Array<string | null>> {
   const results: Array<string | null> = new Array(tracks.length).fill(null);
   const queue = tracks.map((t, i) => ({ ...t, i }));
+  let failed = 0;
 
   async function worker(): Promise<void> {
     while (true) {
@@ -150,11 +180,17 @@ export async function resolveUris(
         results[item.i] = await searchTrackUri(item.trackName, item.artistName, item.albumName);
       } catch (err) {
         console.error(`Failed to resolve URI for "${item.trackName}" by "${item.artistName}":`, err);
-        results[item.i] = null;
+        failed++;
       }
     }
   }
 
   await Promise.all(Array.from({ length: concurrency }, worker));
+
+  // "No match" (null) is a real answer; a failed lookup is not. Better to fail
+  // the run and re-run it than to create a season's playlist with holes.
+  if (failed > 0) {
+    throw new Error(`${failed} of ${tracks.length} track lookups failed — not creating a partial playlist. Re-run the workflow.`);
+  }
   return results;
 }
