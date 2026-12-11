@@ -36,7 +36,8 @@ const MAX_RETRY_AFTER_SECONDS = 120;
 /**
  * Spotify answers bursts with 429 + Retry-After (seconds). Wait as asked and
  * retry, so a rate limit slows the run down instead of failing it — the Dec
- * 2026 Fall'26 run died on exactly this.
+ * 2026 Fall'26 run died on exactly this. Transient 5xx errors (e.g. a one-off
+ * 503 "Turnstile Unavailable") are retried with a short backoff.
  */
 async function spotifyFetch(path: string, options: RequestInit = {}): Promise<Response> {
   const token = await getToken();
@@ -50,7 +51,15 @@ async function spotifyFetch(path: string, options: RequestInit = {}): Promise<Re
         ...(options.headers ?? {}),
       },
     });
-    if (res.status !== 429 || attempt >= MAX_RATE_LIMIT_RETRIES) return res;
+    if (attempt >= MAX_RATE_LIMIT_RETRIES) return res;
+
+    if (res.status >= 500) {
+      const backoff = 2 ** attempt;
+      console.warn(`  Spotify ${res.status} on ${path.split('?')[0]} — retrying in ${backoff}s (retry ${attempt + 1}/${MAX_RATE_LIMIT_RETRIES})`);
+      await new Promise((r) => setTimeout(r, backoff * 1000));
+      continue;
+    }
+    if (res.status !== 429) return res;
 
     const header = res.headers.get('Retry-After');
     const retryAfter = header !== null && Number.isFinite(Number(header)) ? Number(header) : 1;

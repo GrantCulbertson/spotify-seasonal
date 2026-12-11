@@ -69,6 +69,19 @@ describe('Spotify rate limiting', () => {
     assert.equal(apiCalls.length, 1);
   });
 
+  it('retries a transient 5xx (Spotify returned 503 "Turnstile Unavailable" mid-run)', async () => {
+    let n = 0;
+    stubFetch(() => (n++ === 0 ? new Response('Turnstile Unavailable', { status: 503 }) : json({ id: 'shura' })));
+    assert.equal(await getSpotifyUserId(), 'shura');
+    assert.equal(apiCalls.length, 2);
+  });
+
+  it('does not retry a 4xx other than 429', async () => {
+    stubFetch(() => json({ error: { status: 403, message: 'Forbidden' } }, 403));
+    await assert.rejects(getSpotifyUserId(), /403/);
+    assert.equal(apiCalls.length, 1);
+  });
+
   it('gives up after repeated 429s', async () => {
     stubFetch(() => rateLimited('0'));
     await assert.rejects(getSpotifyUserId(), /429/);
@@ -80,12 +93,12 @@ describe('searchTrackUri errors', () => {
   afterEach(() => { globalThis.fetch = realFetch; });
 
   it('throws on a failed search rather than reporting "no confident match"', async () => {
-    stubFetch(() => json({ error: { status: 500, message: 'boom' } }, 500));
-    await assert.rejects(searchTrackUri('English Lane', 'Mac Miller'), /Spotify search failed \(500\)/);
+    stubFetch(() => json({ error: { status: 400, message: 'bad query' } }, 400));
+    await assert.rejects(searchTrackUri('English Lane', 'Mac Miller'), /Spotify search failed \(400\)/);
   });
 
   it('resolveUris fails the run instead of building a playlist with tracks missing', async () => {
-    stubFetch((url) => (url.includes('Hood') ? json({ tracks: { items: [] } }) : json({}, 500)));
+    stubFetch((url) => (url.includes('Hood') ? json({ tracks: { items: [] } }) : json({}, 400)));
     await assert.rejects(
       resolveUris([
         { trackName: 'English Lane', artistName: 'Mac Miller' },
