@@ -118,13 +118,18 @@ export async function searchTrackUri(
   albumName?: string | null,
 ): Promise<string | null> {
   // Field-filtered search first; fall back to a loose query, which recalls
-  // tracks whose Last.fm metadata doesn't line up with Spotify's fields.
+  // tracks whose logged metadata doesn't line up with Spotify's fields (e.g.
+  // a "Without U" scrobble vs Spotify's "Without You"). Fall back whenever
+  // the field search produced no usable match, not only when it was empty.
+  const target = { trackName, artistName, albumName };
   let candidates = await search(`track:${trackName} artist:${artistName}`);
-  if (candidates.length === 0) {
-    candidates = await search(`${trackName} ${artistName}`);
+  let match = pickBestMatch(target, candidates);
+  if (!match) {
+    const loose = await search(`${trackName} ${artistName}`);
+    candidates = [...candidates, ...loose];
+    match = pickBestMatch(target, candidates);
   }
 
-  const match = pickBestMatch({ trackName, artistName, albumName }, candidates);
   if (!match) {
     console.warn(
       `  No confident match for "${trackName}" by "${artistName}" ` +

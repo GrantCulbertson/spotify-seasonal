@@ -210,3 +210,45 @@ describe('pickBestMatch — tie-breaking', () => {
     assert.equal(best?.uri, 'spotify:track:collab');
   });
 });
+
+describe('pickBestMatch — text-speak titles', () => {
+  it('matches "Without U" to Spotify\'s "Without You"', () => {
+    const real = candidate({
+      uri: 'spotify:track:withoutyou',
+      name: 'Without You',
+      artists: ['Spooky Black', 'Corbin'],
+      album: 'Without You',
+    });
+    const tribute = candidate({
+      uri: 'spotify:track:tribute',
+      name: 'Without You (Spooky Black Tribute)',
+      artists: ['Ziyaad Luceō'],
+      album: 'Without You (Spooky Black Tribute)',
+    });
+
+    const best = pickBestMatch({ trackName: 'Without U', artistName: 'Spooky Black' }, [tribute, real]);
+
+    assert.equal(best?.uri, 'spotify:track:withoutyou');
+  });
+
+  it('treats ur/your, r/are and &/n/and as the same word', () => {
+    const c = candidate({ uri: 'spotify:track:x', name: 'Rock and Roll Is Your Thing', artists: ['A'] });
+    for (const t of ['Rock & Roll Is Ur Thing', "Rock n Roll Is Your Thing", 'Rock and Roll Is Ur Thing']) {
+      assert.equal(pickBestMatch({ trackName: t, artistName: 'A' }, [c])?.uri, 'spotify:track:x', t);
+    }
+  });
+
+  it('ranks an exact title above a text-speak equivalent', () => {
+    const exact = candidate({ uri: 'spotify:track:exact', name: 'Without U', artists: ['A'], popularity: 1 });
+    const spelled = candidate({ uri: 'spotify:track:spelled', name: 'Without You', artists: ['A'], popularity: 99 });
+    assert.equal(
+      pickBestMatch({ trackName: 'Without U', artistName: 'A' }, [spelled, exact])?.uri,
+      'spotify:track:exact',
+    );
+  });
+
+  it('does not treat a different word as text-speak', () => {
+    const c = candidate({ uri: 'spotify:track:x', name: 'Without Us', artists: ['A'] });
+    assert.equal(pickBestMatch({ trackName: 'Without U', artistName: 'A' }, [c]), null);
+  });
+});

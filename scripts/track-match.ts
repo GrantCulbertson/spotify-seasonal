@@ -53,7 +53,38 @@ function hasJunkMarker(str: string): boolean {
   return JUNK_MARKERS.some((m) => n.includes(normalize(m)));
 }
 
-/** 3 = exact title, 2 = matches once decorations are stripped, 0 = different song. */
+/**
+ * Text-speak spellings that name the same song: a scrobble of "Without U"
+ * should find Spotify's "Without You". Whole words only, and only ever used
+ * once the artist already matches, so "Without Us" stays a different song.
+ */
+const WORD_EQUIVALENTS: Record<string, string> = {
+  u: 'you',
+  ur: 'your',
+  r: 'are',
+  n: 'and',
+};
+
+function canonicalWords(normalized: string): string {
+  return normalized
+    .split(' ')
+    .map((w) => WORD_EQUIVALENTS[w] ?? w)
+    .join(' ');
+}
+
+/** normalize(), plus "&" read as "and" and text-speak words spelled out. */
+function looseTitle(str: string): string {
+  return canonicalWords(normalize(str.replace(/&/g, ' and ')));
+}
+
+function looseBaseTitle(str: string): string {
+  return canonicalWords(baseTitle(str.replace(/&/g, ' and ')));
+}
+
+/**
+ * 3 = exact title, 2 = matches once decorations are stripped or text-speak is
+ * spelled out, 0 = different song.
+ */
 function titleScore(candidateName: string, targetName: string): number {
   const c = normalize(candidateName);
   const t = normalize(targetName);
@@ -63,6 +94,14 @@ function titleScore(candidateName: string, targetName: string): number {
   const tBase = baseTitle(targetName);
   if (cBase && (cBase === t || cBase === tBase)) return 2;
   if (tBase && tBase === c) return 2;
+
+  const cLoose = looseTitle(candidateName);
+  const tLoose = looseTitle(targetName);
+  if (cLoose === tLoose) return 2;
+  const cLooseBase = looseBaseTitle(candidateName);
+  const tLooseBase = looseBaseTitle(targetName);
+  if (cLooseBase && (cLooseBase === tLoose || cLooseBase === tLooseBase)) return 2;
+  if (tLooseBase && tLooseBase === cLoose) return 2;
   return 0;
 }
 

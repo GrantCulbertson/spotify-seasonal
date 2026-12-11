@@ -113,4 +113,26 @@ describe('searchTrackUri errors', () => {
     assert.equal(await searchTrackUri('Roads Lead Northwards', 'Hood'), null);
     assert.equal(apiCalls.length, 2, 'field search, then loose search');
   });
+
+  it('falls back to the loose search when the field search finds only non-matches', async () => {
+    const tribute = {
+      uri: 'spotify:track:tribute', name: 'Without You (Spooky Black Tribute)', explicit: false,
+      popularity: 10, artists: [{ name: 'Ziyaad Luceō' }], album: { name: 'Tribute' },
+    };
+    const real = {
+      uri: 'spotify:track:withoutyou', name: 'Without You', explicit: false,
+      popularity: 40, artists: [{ name: 'Spooky Black' }, { name: 'Corbin' }], album: { name: 'Without You' },
+    };
+    stubFetch((url) => json({
+      tracks: { items: decodeURIComponent(url).includes('track:') ? [tribute] : [tribute, real] },
+    }));
+    assert.equal(await searchTrackUri('Without U', 'Spooky Black'), 'spotify:track:withoutyou');
+    assert.equal(apiCalls.length, 2);
+  });
+
+  it('skips the loose search when the field search already matched', async () => {
+    stubFetch(() => json(englishLane));
+    assert.equal(await searchTrackUri('English Lane', 'Mac Miller'), 'spotify:track:englishlane');
+    assert.equal(apiCalls.length, 1);
+  });
 });
