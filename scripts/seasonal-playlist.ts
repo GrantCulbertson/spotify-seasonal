@@ -51,6 +51,12 @@ async function main(): Promise<void> {
   );
   const resolvedUris = uris.filter((u): u is string => u !== null);
   console.log(`Resolved ${resolvedUris.length}/${tracks.length} URIs (${tracks.length - resolvedUris.length} unmatched, skipped)`);
+  // resolveUris throws on lookup errors, so a null here is a genuine no-match:
+  // a local file or unreleased song the email lists for adding by hand.
+  const manualTracks = tracks
+    .filter((_, i) => uris[i] === null)
+    .map((t) => ({ name: t.track_name, artist: t.artist_name, album: t.album_name, count: Number(t.play_count) }));
+  for (const t of manualTracks) console.log(`  Not on Spotify: "${t.name}" by ${t.artist} (${t.count} plays)`);
 
   // 3. Create Spotify playlist
   const userId = await getSpotifyUserId();
@@ -129,6 +135,7 @@ async function main(): Promise<void> {
     playlistUrl,
     playlistTrackCount: resolvedUris.length,
     playlistImageUrl: playlistImageUrl ?? undefined,
+    manualTracks,
   };
 
   // 5. Generate narrative and send email (skipped if ANTHROPIC_API_KEY or RESEND_API_KEY not set)

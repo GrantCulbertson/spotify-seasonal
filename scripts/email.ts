@@ -11,6 +11,12 @@ export interface SeasonStats {
   playlistUrl: string;
   playlistTrackCount: number;
   playlistImageUrl?: string;
+  /**
+   * Qualifying tracks Spotify search couldn't find — in practice local files
+   * and unreleased songs. The Web API can't add those, so the email lists them
+   * for adding by hand in the desktop app.
+   */
+  manualTracks?: Array<{ name: string; artist: string; album: string | null; count: number }>;
 }
 
 export async function generateNarrative(stats: SeasonStats): Promise<string> {
@@ -45,7 +51,19 @@ export async function generateNarrative(stats: SeasonStats): Promise<string> {
 
 export async function sendEmail(stats: SeasonStats, narrative: string): Promise<void> {
   const resend = new Resend(process.env.RESEND_API_KEY);
+  const html = renderSeasonEmail(stats, narrative);
 
+  await resend.emails.send({
+    from: 'Seasonal Playlists <onboarding@resend.dev>',
+    to: process.env.RESEND_TO_EMAIL!,
+    subject: `Your ${stats.seasonYear} playlist is ready`,
+    html,
+  });
+
+  console.log(`Email sent to ${process.env.RESEND_TO_EMAIL}`);
+}
+
+export function renderSeasonEmail(stats: SeasonStats, narrative: string): string {
   const vsDisplay =
     stats.vsLastSeasonPct !== null
       ? `${stats.vsLastSeasonPct >= 0 ? '+' : ''}${stats.vsLastSeasonPct}%`
@@ -59,7 +77,22 @@ export async function sendEmail(stats: SeasonStats, narrative: string): Promise<
     .map((t, i) => `<tr><td>${i + 1}. ${esc(t.name)}<br><span style="color:#666;font-size:0.9em">${esc(t.artist)}</span></td><td style="text-align:right;padding-left:16px">${t.count}</td></tr>`)
     .join('');
 
-  const html = `<!DOCTYPE html>
+  const manualTracks = stats.manualTracks ?? [];
+  const manualSection = manualTracks.length === 0 ? '' : `
+  <hr style="border:none;border-top:1px solid #e0e0e0;margin:24px 0">
+  <h3 style="text-transform:uppercase;letter-spacing:0.08em;font-size:0.8em;color:#444;margin-bottom:8px">
+    Add these by hand (${manualTracks.length})
+  </h3>
+  <p style="line-height:1.5;color:#666;font-size:0.9em;margin:0 0 12px">
+    You played these enough to make the playlist, but they aren't in Spotify's catalog
+    (usually local files), so they couldn't be added automatically. Add them from the
+    Spotify desktop app.
+  </p>
+  <table style="width:100%;border-collapse:collapse">${manualTracks
+    .map((t) => `<tr><td style="padding:4px 0">${esc(t.name)}<br><span style="color:#666;font-size:0.9em">${esc(t.artist)}${t.album ? ` · ${esc(t.album)}` : ''}</span></td><td style="text-align:right;padding-left:16px">${t.count}</td></tr>`)
+    .join('')}</table>`;
+
+  return `<!DOCTYPE html>
 <html>
 <body style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px;color:#111;background:#fff">
   <h2 style="margin-top:0">Your ${esc(stats.seasonYear)} playlist is ready 🎵</h2>
@@ -89,7 +122,7 @@ export async function sendEmail(stats: SeasonStats, narrative: string): Promise<
         <table style="width:100%;border-collapse:collapse">${trackRows}</table>
       </td>
     </tr>
-  </table>
+  </table>${manualSection}
   <hr style="border:none;border-top:1px solid #e0e0e0;margin:24px 0">
   <p>
     <a href="${esc(stats.playlistUrl)}"
@@ -99,15 +132,6 @@ export async function sendEmail(stats: SeasonStats, narrative: string): Promise<
   </p>
 </body>
 </html>`;
-
-  await resend.emails.send({
-    from: 'Seasonal Playlists <onboarding@resend.dev>',
-    to: process.env.RESEND_TO_EMAIL!,
-    subject: `Your ${stats.seasonYear} playlist is ready`,
-    html,
-  });
-
-  console.log(`Email sent to ${process.env.RESEND_TO_EMAIL}`);
 }
 
 /**
