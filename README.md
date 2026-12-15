@@ -4,7 +4,7 @@ Automatically creates a Spotify playlist each season from your listening history
 
 ## How It Works
 
-1. **Daily logging** — a GitHub Action runs every morning and pulls the previous day's plays from [ListenBrainz](https://listenbrainz.org/user/GrantCulbertson/) (which imports them from Spotify) into a Neon Postgres database
+1. **Daily logging** — a GitHub Action runs every morning and pulls the last 3 days' plays from [ListenBrainz](https://listenbrainz.org/user/GrantCulbertson/) (which imports them from Spotify) into a Neon Postgres database (re-checking earlier days covers GitHub's late or skipped runs; duplicates are ignored)
 2. **Seasonal playlist** — on March 1, June 1, September 1, and December 1, another Action queries for tracks with ≥10 plays that season, creates a Spotify playlist, generates a narrative with Claude Haiku, and emails you a recap via Resend
 
 ## Management Dashboards
@@ -36,7 +36,7 @@ All secrets are stored at [github.com/GrantCulbertson/spotify-seasonal/settings/
 
 | Workflow | Schedule | What it does |
 |---|---|---|
-| `daily-log.yml` | 9am UTC every day | Pulls yesterday's ListenBrainz plays into Neon, alerts if the feed has gone stale |
+| `daily-log.yml` | 9am UTC every day | Pulls the last 3 days of ListenBrainz plays into Neon, alerts if the feed has gone stale |
 | `seasonal-playlist.yml` | 9am UTC on Mar 1, Jun 1, Sep 1, Dec 1 | Creates Spotify playlist, generates narrative, sends email |
 | `keepalive.yml` | 8am UTC every day | Commits a timestamp once the repo has gone 50 days without a commit (see below) |
 | `backfill.yml` | Manual only | Refills scrobbles from a start date through yesterday |

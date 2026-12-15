@@ -3,6 +3,7 @@ import { fetchScrobbles } from './listenbrainz.js';
 import { computeSeason, computeSeasonYear } from './season.js';
 import { daysSince, shouldAlert, STALE_AFTER_DAYS } from './staleness.js';
 import { sendStaleAlert } from './email.js';
+import { logWindow } from './log-window.js';
 
 /**
  * A dead upstream and a genuinely quiet day both look like "0 scrobbles", so
@@ -38,15 +39,9 @@ async function checkStaleness(now: Date): Promise<boolean> {
 
 async function main(): Promise<void> {
   const now = new Date();
-  const yesterday = new Date(Date.UTC(
-    now.getUTCFullYear(),
-    now.getUTCMonth(),
-    now.getUTCDate() - 1,
-  ));
-  const fromUnix = Math.floor(yesterday.getTime() / 1000);
-  const toUnix = fromUnix + 86399;
+  const { fromUnix, toUnix, label } = logWindow(now);
 
-  console.log(`Fetching scrobbles for ${yesterday.toISOString().slice(0, 10)}`);
+  console.log(`Fetching scrobbles for ${label}`);
   const scrobbles = await fetchScrobbles(fromUnix, toUnix);
   console.log(`Found ${scrobbles.length} scrobbles`);
 
@@ -85,7 +80,7 @@ async function main(): Promise<void> {
     if (result.rowCount) inserted++;
   }
 
-  console.log(`Inserted ${inserted} new rows (${scrobbles.length - inserted} duplicates skipped)`);
+  console.log(`Inserted ${inserted} new rows (${scrobbles.length - inserted} already logged)`);
   await closeDb();
 }
 
